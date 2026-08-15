@@ -15,6 +15,15 @@
 
 static char const TAG[] = "TCA8418";
 
+// When the interrupt pin is genuinely wired up, this timeout almost never
+// fires -- the ISR gives the semaphore well within it. It only matters as a
+// fallback poll interval on boards where the interrupt line isn't connected
+// (e.g. no notify_pin, or a target whose interrupt trace/patch-wire isn't
+// present): 1s made every keypress feel up to a second late, which read as
+// generally unresponsive/laggy navigation. Lowered to keep that fallback
+// case usable without touching the interrupt-driven path's behavior at all.
+#define TCA8418_INTERRUPT_POLL_FALLBACK_MS 20
+
 static esp_err_t tca8418_read_reg(tca8418_handle_t* handle, uint8_t reg, uint8_t* value) {
     return i2c_master_transmit_receive(handle->dev_handle, &reg, 1, value, 1, -1);
 }
@@ -37,7 +46,7 @@ static void tca8418_interrupt_thread_entry(void* pvParameters) {
     while (true) {
         // Wait for interrupt
         if (wait) {
-            xSemaphoreTake(handle->interrupt_semaphore, pdMS_TO_TICKS(1000));
+            xSemaphoreTake(handle->interrupt_semaphore, pdMS_TO_TICKS(TCA8418_INTERRUPT_POLL_FALLBACK_MS));
         }
 
         bool      cad_int      = false;
